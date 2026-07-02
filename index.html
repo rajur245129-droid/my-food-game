@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Food Catcher: Arcade Edition</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body { background: #0b0813; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #gameContainer { position: relative; width: 100vw; height: 100vh; max-width: 420px; max-height: 650px; background: radial-gradient(circle, #1f1a3a, #0d0a1a); border: 4px solid #00ffcc; border-radius: 16px; box-shadow: 0 0 30px rgba(0, 255, 204, 0.3); overflow: hidden; }
+        
+        /* Screens */
+        .screen { position: absolute; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 10; background: rgba(13, 10, 26, 0.95); transition: 0.5s; }
+        .hidden { display: none !important; }
+        
+        h1 { color: #fff; font-size: 32px; text-transform: uppercase; text-shadow: 0 0 15px #ff0055; margin-bottom: 30px; text-align: center; font-weight: 900; }
+        .btn { padding: 15px 40px; font-size: 20px; font-weight: bold; color: #fff; background: #ff0055; border: none; border-radius: 50px; cursor: pointer; box-shadow: 0 0 15px #ff0055; transition: 0.2s; text-transform: uppercase; }
+        .btn:active { transform: scale(0.95); }
+
+        /* Game Elements */
+        #topBar { position: absolute; top: 15px; left: 15px; right: 15px; display: flex; justify-content: space-between; color: #00ffcc; font-size: 18px; font-weight: bold; text-shadow: 0 0 8px #00ffcc; z-index: 5; }
+        #basket { position: absolute; bottom: 25px; left: 40%; width: 85px; height: 35px; background: linear-gradient(135deg, #ff0055, #ff5500); border-radius: 0 0 25px 25px; border: 2px solid #fff; box-shadow: 0 5px 15px rgba(255, 0, 85, 0.4); }
+        .item { position: absolute; font-size: 32px; width: 40px; height: 40px; display: flex; justify-content: center; align-items: center; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5)); }
+        
+        #levelNotice { position: absolute; top: 40%; width: 100%; text-align: center; color: #ffff00; font-size: 40px; font-weight: bold; text-shadow: 0 0 10px #ffff00; opacity: 0; transition: 0.5s; z-index: 4; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div id="gameContainer">
+        <!-- Main Menu -->
+        <div id="mainMenu" class="screen">
+            <h1>Food Catcher<br><span style="color:#00ffcc; font-size:20px; text-shadow:0 0 10px #00ffcc;">Arcade Edition</span></h1>
+            <button class="btn" onclick="startGame()">Play Game</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="gameOverScreen" class="screen hidden">
+            <h1 style="text-shadow: 0 0 15px #ff0000;">Game Over</h1>
+            <p style="color: #fff; font-size: 22px; margin-bottom: 20px;">Final Score: <span id="finalScore" style="color:#00ffcc; font-weight:bold;">0</span></p>
+            <button class="btn" onclick="restartGame()">Try Again</button>
+        </div>
+
+        <!-- Game HUD -->
+        <div id="topBar">
+            <div id="score">Score: 0</div>
+            <div id="level">Lv: 1</div>
+            <div id="lives">❤️❤️❤️</div>
+        </div>
+        <div id="levelNotice">LEVEL UP!</div>
+        <div id="basket"></div>
+    </div>
+
+    <script>
+        const container = document.getElementById('gameContainer');
+        const basket = document.getElementById('basket');
+        const scoreBoard = document.getElementById('score');
+        const levelBoard = document.getElementById('level');
+        const livesBoard = document.getElementById('lives');
+        const levelNotice = document.getElementById('levelNotice');
+        
+        const mainMenu = document.getElementById('mainMenu');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreTxt = document.getElementById('finalScore');
+
+        let score = 0, speed = 5, active = false, lives = 3, level = 1;
+        let spawnTimer;
+
+        const foods = ['🍕', '🍦', '🍩', '🍟', '🍰', '🍉', '🍔'];
+        const badStuff = ['💣', '👾'];
+
+        // Touch Control
+        container.addEventListener('touchmove', (e) => {
+            if(!active) return;
+            let rect = container.getBoundingClientRect();
+            let x = e.touches[0].clientX - rect.left - 42;
+            if (x >= 0 && x <= rect.width - 85) basket.style.left = x + 'px';
+        });
+
+        function startGame() {
+            mainMenu.classList.add('hidden');
+            active = true;
+            score = 0; speed = 5; lives = 3; level = 1;
+            scoreBoard.innerText = "Score: 0";
+            levelBoard.innerText = "Lv: 1";
+            updateLives();
+            spawn();
+        }
+
+        function updateLives() {
+            let hearts = '';
+            for(let i=0; i<lives; i++) hearts += '❤️';
+            livesBoard.innerText = hearts || '💀';
+        }
+
+        function checkLevelUp() {
+            let nextLevel = Math.floor(score / 100) + 1;
+            if (nextLevel > level) {
+                level = nextLevel;
+                levelBoard.innerText = "Lv: " + level;
+                speed += 1.5; // Speed badhao
+                
+                // Level Up UI Animation
+                levelNotice.innerText = "LEVEL " + level + "!";
+                levelNotice.style.opacity = "1";
+                setTimeout(() => levelNotice.style.opacity = "0", 1500);
+
+                // Change background tints for different levels
+                const colors = ['#0d0a1a', '#1a0a2a', '#0a2a1a', '#2a0a0a', '#112233'];
+                container.style.background = `radial-gradient(circle, #1f1a3a, ${colors[level % colors.length]})`;
+            }
+        }
+
+        function gameOver() {
+            active = false;
+            clearTimeout(spawnTimer);
+            finalScoreTxt.innerText = score;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function restartGame() {
+            gameOverScreen.classList.add('hidden');
+            startGame();
+        }
+
+        function spawn() {
+            if (!active) return;
+            const item = document.createElement('div');
+            item.className = 'item';
+            
+            const isGood = Math.random() > 0.25; // 25% chance of obstacles
+            if (isGood) {
+                item.innerText = foods[Math.floor(Math.random() * foods.length)];
+                item.dataset.type = 'good';
+            } else {
+                item.innerText = badStuff[Math.floor(Math.random() * badStuff.length)];
+                item.dataset.type = 'bad';
+            }
+            
+            item.style.left = Math.random() * (container.clientWidth - 40) + 'px';
+            item.style.top = '0px';
+            container.appendChild(item);
+
+            let fall = setInterval(() => {
+                if (!active) { clearInterval(fall); item.remove(); return; }
+                let top = parseInt(item.style.top) + speed;
+                item.style.top = top + 'px';
+
+                let bRect = basket.getBoundingClientRect();
+                let iRect = item.getBoundingClientRect();
+
+                if (iRect.bottom >= bRect.top && iRect.right >= bRect.left && iRect.left <= bRect.right && iRect.top <= bRect.bottom) {
+                    clearInterval(fall); item.remove();
+                    if (item.dataset.type === 'good') {
+                        score += 10;
+                        scoreBoard.innerText = "Score: " + score;
+                        checkLevelUp();
+                    } else {
+                        lives--;
+                        updateLives();
+                        if (lives <= 0) gameOver();
+                    }
+                }
+                if (top > container.clientHeight) { clearInterval(fall); item.remove(); }
+            }, 20);
+
+            // Level ke sath spawn speed fast hogi
+            let spawnRate = Math.max(400, 1000 - (level * 100));
+            spawnTimer = setTimeout(spawn, spawnRate);
+        }
+    </script>
+</body>
+</html>
